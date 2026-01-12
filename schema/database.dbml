@@ -1,0 +1,338 @@
+// Database Markup Language (DBML) for dbdiagram.io
+// Import this file at https://dbdiagram.io to generate visual ERD
+// Updated with WMS best practices: reservations, ledger, improved constraints
+
+Project WarehouseManagement {
+  database_type: 'PostgreSQL'
+  Note: 'Warehouse Management System Database Schema - Production Ready'
+}
+
+// Enum Types
+Enum entity_status {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  DELETED
+}
+
+Enum stock_event_type {
+  IMPORT
+  EXPORT
+  TRANSFER
+  ADJUSTMENT
+  RETURN
+}
+
+Enum stock_event_status {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+Enum warehouse_type {
+  MAIN
+  DISTRIBUTION
+  RETAIL
+  TEMPORARY
+}
+
+Enum partner_type {
+  SUPPLIER
+  CUSTOMER
+  BOTH
+}
+
+Enum reservation_status {
+  ACTIVE
+  CANCELLED
+  FULFILLED
+}
+
+// Tables
+Table addresses {
+  address_id bigserial [pk]
+  province_id integer [not null]
+  district_id integer [not null]
+  ward_id integer [not null]
+  detail varchar(500)
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  
+  indexes {
+    (province_id, district_id, ward_id) [name: 'idx_addresses_location']
+    province_id
+    district_id
+    ward_id
+  }
+  
+  Note: 'Note: province_id, district_id, ward_id are external IDs (no FK). Consider creating lookup tables for validation.'
+}
+
+Table roles {
+  id bigserial [pk]
+  code varchar(50) [not null, unique]
+  name varchar(255) [not null]
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table users {
+  unique_id bigserial [pk]
+  name varchar(255) [not null]
+  username varchar(100) [not null, unique]
+  password_hash varchar(255) [not null]
+  status entity_status [not null, default: 'ACTIVE']
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  deleted_at timestamptz
+  
+  indexes {
+    username
+    status
+    deleted_at [where: 'deleted_at IS NULL']
+  }
+}
+
+Table user_roles {
+  user_id bigint [pk, ref: > users.unique_id]
+  role_id bigint [pk, ref: > roles.id]
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  
+  Note: 'Junction table for many-to-many relationship between users and roles'
+}
+
+Table partners {
+  id bigserial [pk]
+  type partner_type [not null]
+  code varchar(50) [not null, unique]
+  name varchar(255) [not null]
+  contact_name varchar(255)
+  phone varchar(50)
+  email varchar(255)
+  tax_code varchar(50)
+  status entity_status [not null, default: 'ACTIVE']
+  bank_id varchar(100)
+  bank_account varchar(100)
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  deleted_at timestamptz
+  
+  indexes {
+    code
+    type
+    status
+    deleted_at [where: 'deleted_at IS NULL']
+  }
+}
+
+Table partner_addresses {
+  partner_id bigint [pk, ref: > partners.id]
+  address_id bigint [pk, ref: > addresses.address_id]
+  is_default boolean [not null, default: false]
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  
+  indexes {
+    partner_id
+    address_id
+    (partner_id, is_default) [where: 'is_default = true']
+  }
+  
+  Note: 'Junction table: partners can have multiple addresses. Use is_default to mark primary address.'
+}
+
+Table warehouses {
+  id bigserial [pk]
+  code varchar(50) [not null, unique]
+  name varchar(255) [not null]
+  address_id bigint [ref: > addresses.address_id]
+  type warehouse_type [not null]
+  status entity_status [not null, default: 'ACTIVE']
+  manager_id bigint [ref: > users.unique_id]
+  capacity_area decimal(15,2) [not null]
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  deleted_at timestamptz
+  
+  indexes {
+    code
+    address_id
+    manager_id
+    type
+    status
+    deleted_at [where: 'deleted_at IS NULL']
+  }
+}
+
+Table categories {
+  id bigserial [pk]
+  code varchar(50) [not null, unique]
+  name varchar(255) [not null]
+  description text
+  status entity_status [not null, default: 'ACTIVE']
+  parent_id bigint [ref: > categories.id]
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  deleted_at timestamptz
+  
+  indexes {
+    code
+    parent_id
+    status
+    deleted_at [where: 'deleted_at IS NULL']
+  }
+  
+  Note: 'Self-referencing table for hierarchical category structure. CHECK constraint prevents circular references.'
+}
+
+Table products {
+  id bigserial [pk]
+  sku varchar(100) [not null, unique]
+  code varchar(50) [not null, unique]
+  name varchar(255) [not null]
+  unit varchar(50) [not null]
+  category_id bigint [ref: > categories.id, not null]
+  cost_price decimal(15,2) [not null]
+  selling_price decimal(15,2) [not null]
+  status entity_status [not null, default: 'ACTIVE']
+  description text
+  image_url varchar(500)
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  deleted_at timestamptz
+  
+  indexes {
+    sku
+    code
+    category_id
+    status
+    deleted_at [where: 'deleted_at IS NULL']
+  }
+}
+
+Table stock_balance {
+  id bigserial [pk]
+  warehouse_id bigint [ref: > warehouses.id, not null]
+  product_id bigint [ref: > products.id, not null]
+  current_qty decimal(15,3) [not null, default: 0]
+  reserved_qty decimal(15,3) [not null, default: 0]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  
+  indexes {
+    (warehouse_id, product_id) [unique, name: 'idx_stock_balance_unique']
+    warehouse_id
+    product_id
+  }
+  
+  Note: 'One record per warehouse-product combination. available_qty = current_qty - reserved_qty. This is a cached aggregate; inventory_ledger is the source of truth.'
+}
+
+Table stock_events {
+  id bigserial [pk]
+  reference_code varchar(100) [not null, unique]
+  event_type stock_event_type [not null]
+  from_warehouse_id bigint [ref: > warehouses.id]
+  to_warehouse_id bigint [ref: > warehouses.id]
+  from_partner_id bigint [ref: > partners.id]
+  to_partner_id bigint [ref: > partners.id]
+  status stock_event_status [not null, default: 'PENDING']
+  created_by bigint [ref: > users.unique_id, not null]
+  confirmed_by bigint [ref: > users.unique_id]
+  confirmed_at timestamptz
+  description text
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  
+  indexes {
+    reference_code
+    event_type
+    status
+    from_warehouse_id
+    to_warehouse_id
+    from_partner_id
+    to_partner_id
+    created_by
+    confirmed_by
+    created_at
+    (event_type, created_at)
+    (from_warehouse_id, created_at)
+    (to_warehouse_id, created_at)
+  }
+  
+  Note: 'Stock events with business rule constraints: IMPORT (to_warehouse required), EXPORT (from_warehouse required), TRANSFER (both warehouses required, must differ), ADJUSTMENT (one warehouse required), RETURN (at least one warehouse required). See SQL CHECK constraints for details.'
+}
+
+Table stock_event_items {
+  id bigserial [pk]
+  stock_event_id bigint [ref: > stock_events.id, not null]
+  line_no int [not null]
+  product_id bigint [ref: > products.id, not null]
+  quantity decimal(15,3) [not null]
+  unit_price decimal(15,2) [not null]
+  location_id varchar(100)
+  lot_number varchar(100)
+  serial_number varchar(100)
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  
+  indexes {
+    (stock_event_id, line_no) [unique, name: 'idx_event_items_line_unique']
+    stock_event_id
+    product_id
+    location_id [where: 'location_id IS NOT NULL']
+    lot_number [where: 'lot_number IS NOT NULL']
+  }
+  
+  Note: 'total_price is a GENERATED column (quantity * unit_price). Optional fields for location/bin, lot/batch, and serial tracking.'
+}
+
+Table reservations {
+  id bigserial [pk]
+  warehouse_id bigint [ref: > warehouses.id, not null]
+  product_id bigint [ref: > products.id, not null]
+  quantity decimal(15,3) [not null]
+  status reservation_status [not null, default: 'ACTIVE']
+  reference_type varchar(50) [not null]
+  reference_id bigint [not null]
+  created_by bigint [ref: > users.unique_id, not null]
+  created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  fulfilled_at timestamptz
+  cancelled_at timestamptz
+  cancelled_by bigint [ref: > users.unique_id]
+  notes text
+  
+  indexes {
+    warehouse_id
+    product_id
+    status
+    (reference_type, reference_id)
+    (warehouse_id, product_id, status) [where: 'status = ACTIVE']
+    created_by
+  }
+  
+  Note: 'Tracks reserved quantities for sales orders, picking lists, production orders, etc. When reservation is created, update stock_balance.reserved_qty. Reference_type examples: SALES_ORDER, PICKING_LIST, PRODUCTION_ORDER, TRANSFER_REQUEST'
+}
+
+Table inventory_ledger {
+  id bigserial [pk]
+  stock_event_id bigint [ref: > stock_events.id, not null]
+  stock_event_item_id bigint [ref: > stock_event_items.id]
+  warehouse_id bigint [ref: > warehouses.id, not null]
+  product_id bigint [ref: > products.id, not null]
+  qty_in decimal(15,3) [not null, default: 0]
+  qty_out decimal(15,3) [not null, default: 0]
+  unit_cost decimal(15,2) [not null]
+  posted_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+  posted_by bigint [ref: > users.unique_id, not null]
+  notes text
+  
+  indexes {
+    stock_event_id
+    warehouse_id
+    product_id
+    posted_at
+    (warehouse_id, product_id, posted_at)
+    posted_by
+  }
+  
+  Note: 'Immutable audit trail - source of truth for all stock movements. Either qty_in > 0 OR qty_out > 0 (not both). stock_balance is a cached aggregate that can be rebuilt from this table.'
+}
