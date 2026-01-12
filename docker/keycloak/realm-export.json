@@ -1,0 +1,113 @@
+{
+  "id": "wsm",
+  "realm": "wsm",
+  "displayName": "Warehouse Management System",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "ADMIN",
+        "description": "Administrator - Full access to all features"
+      },
+      {
+        "name": "WAREHOUSE_KEEPER",
+        "description": "Warehouse Keeper - Manage stock operations"
+      },
+      {
+        "name": "INVENTORY_ACCOUNTANT",
+        "description": "Inventory Accountant - View and report inventory"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "wsm-backend",
+      "name": "WSM Backend API",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "wsm-backend-secret",
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "wsm-frontend",
+      "name": "WSM Frontend",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@wsm.local",
+      "firstName": "Admin",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["ADMIN"]
+    },
+    {
+      "username": "keeper",
+      "email": "keeper@wsm.local",
+      "firstName": "Warehouse",
+      "lastName": "Keeper",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "keeper123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["WAREHOUSE_KEEPER"]
+    },
+    {
+      "username": "accountant",
+      "email": "accountant@wsm.local",
+      "firstName": "Inventory",
+      "lastName": "Accountant",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "accountant123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["INVENTORY_ACCOUNTANT"]
+    }
+  ]
+}

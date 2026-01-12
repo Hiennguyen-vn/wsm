@@ -10,6 +10,8 @@ CREATE INDEX idx_addresses_location ON addresses(province_id, district_id, ward_
 
 -- User indexes
 CREATE INDEX idx_users_username ON users(username); -- Already unique, but explicit
+CREATE INDEX idx_users_keycloak_id ON users(keycloak_id) WHERE keycloak_id IS NOT NULL;
+CREATE INDEX idx_users_email ON users(email) WHERE email IS NOT NULL;
 CREATE INDEX idx_users_status ON users(status);
 CREATE INDEX idx_users_deleted_at ON users(deleted_at) WHERE deleted_at IS NULL;
 

@@ -22,11 +22,14 @@ CREATE TABLE roles (
 );
 
 -- Users table (corrected: passwork_hash → password_hash, update_at → updated_at)
+-- Added keycloak_id for OAuth2/Keycloak integration (Hybrid mode)
 CREATE TABLE users (
     unique_id BIGSERIAL PRIMARY KEY,
+    keycloak_id VARCHAR(255) UNIQUE, -- External ID from Keycloak for OAuth2 sync
     name VARCHAR(255) NOT NULL,
     username VARCHAR(100) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255), -- Nullable when using Keycloak-only auth
+    email VARCHAR(255),
     status entity_status NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -99,6 +102,7 @@ CREATE TABLE categories (
 );
 
 -- Products table (corrected: create_at → created_at, update_at → updated_at)
+-- Added min_stock_level for Low Stock Alert (UC13)
 CREATE TABLE products (
     id BIGSERIAL PRIMARY KEY,
     sku VARCHAR(100) NOT NULL UNIQUE,
@@ -108,6 +112,7 @@ CREATE TABLE products (
     category_id BIGINT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
     cost_price DECIMAL(15,2) NOT NULL CHECK (cost_price >= 0),
     selling_price DECIMAL(15,2) NOT NULL CHECK (selling_price >= 0),
+    min_stock_level DECIMAL(15,3) NOT NULL DEFAULT 0 CHECK (min_stock_level >= 0), -- For low stock alerts
     status entity_status NOT NULL DEFAULT 'ACTIVE',
     description TEXT,
     image_url VARCHAR(500),

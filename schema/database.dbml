@@ -79,9 +79,11 @@ Table roles {
 
 Table users {
   unique_id bigserial [pk]
+  keycloak_id varchar(255) [unique] // External ID for OAuth2/Keycloak integration
   name varchar(255) [not null]
   username varchar(100) [not null, unique]
-  password_hash varchar(255) [not null]
+  password_hash varchar(255) // Nullable when using Keycloak-only auth
+  email varchar(255)
   status entity_status [not null, default: 'ACTIVE']
   created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
   updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
@@ -89,9 +91,13 @@ Table users {
   
   indexes {
     username
+    keycloak_id [where: 'keycloak_id IS NOT NULL']
+    email [where: 'email IS NOT NULL']
     status
     deleted_at [where: 'deleted_at IS NULL']
   }
+  
+  Note: 'Added keycloak_id for OAuth2/Keycloak integration. password_hash is nullable for Keycloak-only users.'
 }
 
 Table user_roles {
@@ -194,6 +200,7 @@ Table products {
   category_id bigint [ref: > categories.id, not null]
   cost_price decimal(15,2) [not null]
   selling_price decimal(15,2) [not null]
+  min_stock_level decimal(15,3) [not null, default: 0] // For low stock alerts (UC13)
   status entity_status [not null, default: 'ACTIVE']
   description text
   image_url varchar(500)
@@ -208,6 +215,8 @@ Table products {
     status
     deleted_at [where: 'deleted_at IS NULL']
   }
+  
+  Note: 'min_stock_level is used for Low Stock Alert feature (UC13). Compare with stock_balance.current_qty to trigger alerts.'
 }
 
 Table stock_balance {
