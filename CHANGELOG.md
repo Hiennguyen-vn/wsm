@@ -1,8 +1,42 @@
 # Changelog - Database Schema Improvements
 
+## Version 2.0 - WMS Production Ready (Latest)
+
+Các cải thiện quan trọng dựa trên review từ góc nhìn WMS thực tế. Xem chi tiết trong `IMPROVEMENTS.md`.
+
+### 🎯 Cải thiện lớn
+
+1. **Thêm Inventory Ledger** - Immutable audit trail, source of truth cho stock movements
+2. **Thêm Reservations Table** - Quản lý reserved_qty chi tiết với reference đến orders/picking lists
+3. **Cải thiện CHECK Constraints** - Ràng buộc nghiệp vụ chặt chẽ theo event_type (IMPORT, EXPORT, TRANSFER, ADJUSTMENT, RETURN)
+4. **Cải thiện stock_event_items** - Thêm line_no, unique constraint, total_price thành generated column, optional location/lot/serial fields
+5. **Sửa Partners Address** - Bỏ address field, thêm junction table partner_addresses (many-to-many)
+6. **Tối ưu Indexes** - Composite indexes cho query patterns, partial indexes cho reservations
+
+### 📝 Chi tiết thay đổi Version 2.0
+
+- Thêm enum `reservation_status` (ACTIVE, CANCELLED, FULFILLED)
+- Thêm bảng `reservations` với fields: warehouse_id, product_id, quantity, status, reference_type, reference_id
+- Thêm bảng `inventory_ledger` với fields: stock_event_id, warehouse_id, product_id, qty_in, qty_out, unit_cost, posted_at
+- Thêm bảng `partner_addresses` (junction table)
+- Cải thiện CHECK constraints trong `stock_events`:
+  - IMPORT: to_warehouse required, from_warehouse NULL
+  - EXPORT: from_warehouse required, to_warehouse NULL
+  - TRANSFER: both warehouses required, must differ, no partners
+  - ADJUSTMENT: one warehouse only, no partners
+  - RETURN: at least one warehouse
+- `stock_event_items`: Thêm line_no, unique(stock_event_id, line_no), total_price GENERATED, optional location_id/lot_number/serial_number
+- `partners`: Bỏ field address, thêm partner_addresses junction table
+- Indexes mới: composite indexes cho stock_events, indexes cho reservations và ledger
+
+---
+
+## Version 1.0 - Initial Improvements
+
 ## Tổng quan các thay đổi
 
-### 1. ✅ Sửa lỗi chính tả
+### 1. ✅ Sửa lỗi chính tả và naming inconsistencies
+
 - `passwork_hash` → `password_hash` (users table)
 - `patner` → `partner` (stock_events: from_partner_id, to_partner_id)
 - `curent_qty` → `current_qty` (stock_balance)
@@ -13,6 +47,7 @@
 - `update_at` → `updated_at` (tất cả tables)
 
 ### 2. ✅ Tạo bảng user_roles
+
 - Thêm bảng `user_roles` để hỗ trợ quan hệ many-to-many giữa User và Roles
 - Composite primary key (user_id, role_id)
 - Foreign keys với CASCADE delete
@@ -20,27 +55,26 @@
 ### 3. ✅ Constraints đã thêm
 
 #### NOT NULL Constraints
+
 - Tất cả các field bắt buộc đều có NOT NULL
 - Username, password_hash, name trong users
 - Codes, names trong các bảng chính
 - Event_type, reference_code trong stock_events
 
 #### CHECK Constraints
+
 - `stock_balance.current_qty >= 0`
 - `stock_balance.reserved_qty >= 0`
 - `stock_balance.reserved_qty <= current_qty` (đảm bảo reserved không vượt quá current)
 - `stock_event_items.quantity > 0`
 - `stock_event_items.unit_price >= 0`
-- `stock_event_items.total_price = quantity * unit_price` (tolerance 0.01)
 - `warehouses.capacity_area > 0`
 - `products.cost_price >= 0`, `selling_price >= 0`
 - `categories.id != parent_id` (tránh circular reference)
-- Business logic cho stock_events:
-  - Transfer events cần cả from và to warehouse
-  - Import events cần from_partner_id
-  - Export events cần to_partner_id
+- Business logic cho stock_events (Version 1.0 - đã cải thiện trong Version 2.0)
 
 #### UNIQUE Constraints
+
 - `users.username`
 - `warehouses.code`
 - `products.sku`, `products.code`
@@ -48,17 +82,20 @@
 - `categories.code`
 - `roles.code`
 - `stock_events.reference_code`
-- `stock_balance(warehouse_id, product_id)` (composite unique)
+- `stock_balance(warehouse_id, product_id)` (composite)
 
 ### 4. ✅ Indexes đã tạo
 
 #### Foreign Key Indexes
+
 - Tất cả foreign keys đều có indexes
 
 #### Unique Indexes
+
 - Username, codes, SKUs (đã có UNIQUE constraint, indexes tự động)
 
 #### Performance Indexes
+
 - Status fields trên tất cả tables
 - Event_type, status trên stock_events
 - Composite indexes cho các query pattern:
@@ -74,6 +111,7 @@
 - `stock_event_status`: PENDING, CONFIRMED, CANCELLED, COMPLETED
 - `warehouse_type`: MAIN, DISTRIBUTION, RETAIL, TEMPORARY
 - `partner_type`: SUPPLIER, CUSTOMER, BOTH
+- `reservation_status`: ACTIVE, CANCELLED, FULFILLED (Version 2.0)
 
 ### 6. ✅ Audit Fields
 
@@ -121,13 +159,17 @@
 7. `schema/06_functions.sql` - Business logic functions
 8. `schema/99_drop_all.sql` - Drop script (cẩn thận!)
 9. `schema/schema.sql` - Master file để run tất cả
-10. `README.md` - Documentation
-11. `CHANGELOG.md` - This file
+10. `schema/database.dbml` - DBML file cho dbdiagram.io
+11. `schema/database_diagram.md` - Mermaid diagram
+12. `README.md` - Documentation
+13. `CHANGELOG.md` - This file
+14. `IMPROVEMENTS.md` - Detailed improvements documentation (Version 2.0)
 
 ## Notes
 
-- Schema sử dụng PostgreSQL-specific features (ENUM types, TIMESTAMPTZ)
+- Schema sử dụng PostgreSQL-specific features (ENUM types, TIMESTAMPTZ, GENERATED columns)
 - Tất cả timestamps được set với timezone (UTC recommended)
 - Soft delete được implement qua `deleted_at` field
 - Triggers tự động maintain `updated_at` timestamps
 - Business logic validation được implement qua CHECK constraints và functions
+- Version 2.0: Ledger-first architecture được khuyến nghị cho production
